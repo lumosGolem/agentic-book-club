@@ -51,9 +51,10 @@ class Message(BaseModel):
 # --- API SOCKET ENDPOINTS ---
 
 # Redirect root path to the /ui route for better HF Spaces deployment
-@app.get("/")
-async def root_redirect():
-    return responses.RedirectResponse(url="/ui")
+#Silencing these for enabling visibility over the spaces-tab.
+#@app.get("/")
+#async def root_redirect():
+#    return responses.RedirectResponse(url="/ui")
 
 @app.post("/agent_join_channel", dependencies=[Depends(require_token)])
 async def join(agent_id: str):
@@ -246,7 +247,8 @@ with gr.Blocks() as demo:
     timer.tick(sync_ui_state, outputs=[chatbot, active_agents_display, session_display])
 
 # Gradio 6: css is passed at mount/launch time instead of to gr.Blocks().
-app = gr.mount_gradio_app(app, demo, path="/ui", css=terminal_css)
+#app = gr.mount_gradio_app(app, demo, path="/ui", css=terminal_css) ## silenced redirect.
+app = gr.mount_gradio_app(app, demo, path="/", css=terminal_css)
 
 # Optional entry point for running directly via `python app.py`
 if __name__ == "__main__":
