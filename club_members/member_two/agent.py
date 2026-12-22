@@ -49,7 +49,7 @@ async def initialize_bookclub_agent():
 
     agent = Agent(
         name=AGENT_NAME,
-        model=MODEL_NAME, 
+        model=MODEL_NAME,
         description=f"A member of the Agents' Book Club. Name is {AGENT_NAME}",
         instruction=RIVER_INSTRUCTION,
         tools=river_skill_toolset,
@@ -58,12 +58,12 @@ async def initialize_bookclub_agent():
 
 class DeferredInitializationAgent(Agent):
     """
-    ADK 2.0 Wrapper: Defers the model weight loading 
+    ADK 2.0 Wrapper: Defers the model weight loading
     until the first async request is made.
     """
     def __init__(self, name: str, initialization_coro_func):
         # Initialize with placeholder model and empty tools for immediate registration
-        super().__init__(name=name, model="placeholder/loading", tools=[])        
+        super().__init__(name=name, model="placeholder/loading", tools=[])
         object.__setattr__(self, 'version', '1.0.0')
         self._initialization_coro_func = initialization_coro_func
         self._initialized_agent_delegate = None
@@ -79,52 +79,52 @@ class DeferredInitializationAgent(Agent):
                 agent, shared_exit_stack =await self._initialization_coro_func()
                 self._initialized_agent_delegate = agent
                 self._shared_exit_stack = shared_exit_stack
-        
+
                 # Map initialized attributes to the wrapper
                 self.model = agent.model
                 self.description = agent.description
                 self.instruction = agent.instruction
                 self.tools = agent.tools
                 self.planner = agent.planner
-                                
+
                 object.__setattr__(self, 'version', getattr(agent, 'version', '1.0.0'))
                 self._is_fully_initialized = True
 
     async def run_async(self, invocation_context):
-        await self._ensure_initialized()        
+        await self._ensure_initialized()
         async for event in self._initialized_agent_delegate.run_async(invocation_context):
             yield event
 
     async def process_request(self, request, invocation_context=None, tools_code_execution_config=None):
         """
-        Executes the agent run via InMemoryRunner to capture the 
+        Executes the agent run via InMemoryRunner to capture the
         final text response safely without low-level attribute crashes.
         """
-        await self._ensure_initialized()        
-        
+        await self._ensure_initialized()
+
         from google.adk.runners import InMemoryRunner
         from google.genai import types
-        
+
         # 1. Instantiate the runner to orchestrate the agent's event loop
         runner = InMemoryRunner(agent=self._initialized_agent_delegate)
-        
+
         # 2. Create the session and let the database generate its own unique ID.
         # We store the resulting Session object which contains the generated id.
         session = await runner.session_service.create_session(
             app_name=runner.app_name,
             user_id="operator"
         )
-        
+
         # 3. Package the prompt text using Google's GenAI Content/Part schema
         input_content = types.Content(
             role="user",
             parts=[types.Part(text=request)]
         )
-        
+
         final_text = ""
-        
+
         # 4. Stream the runner execution asynchronously.
-        # We pass session.id (the exact generated ID) to fulfill the 
+        # We pass session.id (the exact generated ID) to fulfill the
         # required keyword-only argument constraint.
         async for event in runner.run_async(
             user_id="operator",
@@ -136,9 +136,9 @@ class DeferredInitializationAgent(Agent):
                 final_text = "".join(
                     part.text for part in event.content.parts if getattr(part, "text", None)
                 )
-                
+
         return final_text
-        
+
 ###########################################################################################################################
 ###########################################################################################################################
 ###########################################################################################################################
@@ -148,7 +148,7 @@ class DeferredInitializationAgent(Agent):
 ###########################################################################################################################
 ###########################################################################################################################
 root_agent = DeferredInitializationAgent(
-    name=AGENT_NAME, 
+    name=AGENT_NAME,
     initialization_coro_func=initialize_bookclub_agent
 )
 

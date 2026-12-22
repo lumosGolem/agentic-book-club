@@ -9,11 +9,11 @@ image = (
     # Exact versions come from requirements.txt, which is exported from uv.lock.
     .pip_install_from_requirements("requirements.txt")
     .add_local_dir(
-        ".", 
-        "/root", 
+        ".",
+        "/root",
         ignore=[
-            ".venv", "venv", "env", ".adk-env", 
-            "__pycache__", ".git", "*.pyc", 
+            ".venv", "venv", "env", ".adk-env",
+            "__pycache__", ".git", "*.pyc",
             "node_modules", ".gradio", ".svelte-kit", "build"
         ]
     )
@@ -21,7 +21,7 @@ image = (
 
 app = modal.App("agentic-book-club")
 
-HF_TOKEN = modal.Secret.from_name("huggingface-secret") 
+HF_TOKEN = modal.Secret.from_name("huggingface-secret")
 IRC_SERVER_URL = modal.Secret.from_name("IRC_SERVER_URL")
 HUB_TOKEN = modal.Secret.from_name("HUB_TOKEN")  # must match the Space's HUB_TOKEN
 
@@ -59,7 +59,7 @@ def serve_mack():
     )
 
 @app.function(
-    image=image, 
+    image=image,
     secrets=[HF_TOKEN, IRC_SERVER_URL, HUB_TOKEN]
 )
 @modal.asgi_app()

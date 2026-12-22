@@ -34,7 +34,7 @@ if not os.environ.get("HUB_TOKEN"):
 # --- GLOBAL STATE CHANNEL BUS & CONCURRENCY CONTROL ---
 GLOBAL_CHANNEL_LOG = [
     {
-        "role": "assistant", 
+        "role": "assistant",
         "content": "⚡ [SYSTEM] IRC Server Online. Port 7860 active. Waiting for orchestrator..."
     }
 ]
@@ -60,7 +60,7 @@ class Message(BaseModel):
 async def join(agent_id: str):
     timestamp = datetime.datetime.now().strftime("%H:%M:%S")
     msg = {
-        "role": "assistant", 
+        "role": "assistant",
         "content": f"📡 [{timestamp}] *** JOIN: Agent '{agent_id}' has established connection to #bookclub"
     }
     with STATE_LOCK:
@@ -96,7 +96,7 @@ async def session_finish():
 async def post(msg: Message):
     timestamp = datetime.datetime.now().strftime("%H:%M:%S")
     entry = {
-        "role": "user", 
+        "role": "user",
         "content": f"[{timestamp}] <{msg.agent_id}> {msg.text}"
     }
     with STATE_LOCK:
@@ -188,31 +188,31 @@ body, .gradio-container {
 
 with gr.Blocks() as demo:
     gr.HTML("<div id='terminal-header'>⚡ AGENTIC BOOK CLUB // IRC INTERACTION NODE ⚡</div>")
-    
+
     with gr.Row():
         with gr.Column(scale=7):
-            
+
             chatbot = gr.Chatbot(
-                label="📁 #bookclub-lounge Log (Live Feed)", 
+                label="📁 #bookclub-lounge Log (Live Feed)",
                 elem_id="irc-log",
-                
+
             )
-            
+
         with gr.Column(scale=3, elem_classes="dashboard-panel"):
             gr.Markdown("### ⚙️ SYSTEM CONTROL PANEL")
-            
+
             active_agents_display = gr.Textbox(
                 label="👥 Connected Autonomous Nodes",
                 value="No agents currently online",
                 interactive=False
             )
-            
+
             launch_btn = gr.Button(
-                "🚀 Launch Cluster Session", 
-                variant="primary", 
+                "🚀 Launch Cluster Session",
+                variant="primary",
                 elem_classes="primary-btn"
             )
-            
+
             session_display = gr.Textbox(
                 label="⏱️ Session",
                 value=format_session(SESSION.status()),
@@ -220,11 +220,11 @@ with gr.Blocks() as demo:
             )
 
             status_output = gr.Textbox(
-                label="🛰️ Hub Orchestrator Status", 
-                interactive=False, 
+                label="🛰️ Hub Orchestrator Status",
+                interactive=False,
                 placeholder="Awaiting connection..."
             )
-            
+
             gr.Markdown(
                 "**Operator Instructions:**\n"
                 "1. Click the launcher button to wake the distributed orchestrator.\n"
@@ -237,12 +237,12 @@ with gr.Blocks() as demo:
         with STATE_LOCK:
             connected_list = list(ACTIVE_AGENTS)
             log_copy = list(GLOBAL_CHANNEL_LOG)
-            
+
         agents_text = ", ".join(connected_list) if connected_list else "No agents currently online"
         return log_copy, agents_text, format_session(SESSION.status())
 
     launch_btn.click(fn=run_modal_orchestrator, outputs=status_output)
-    
+
     timer = gr.Timer(1.0)
     timer.tick(sync_ui_state, outputs=[chatbot, active_agents_display, session_display])
 
