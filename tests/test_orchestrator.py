@@ -9,7 +9,7 @@ from google.genai import types
 
 import club_members.orchestrator as orch
 from book_store import library
-import irc_server.app as hub_app
+import gradio_themes.app_generic_theme as hub_app
 from irc_server.session import SessionManager
 
 SPEAKER = re.compile(r'\] <(\w+)> ')

@@ -68,6 +68,7 @@ def serve():
     # Lazily import the FastAPI/Gradio app ONLY inside the container context.
     # to prevent local execution from serializing a "None" app state.
     try:
+        #from gradio_themes.app_generic_theme import app as fastapi_app
         from irc_server.app import app as fastapi_app
     except ImportError as e:
         raise ImportError(

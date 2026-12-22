@@ -1,7 +1,7 @@
 import pytest
 from fastapi.testclient import TestClient
 
-import irc_server.app as hub_app
+import gradio_themes.app_generic_theme as hub_app
 from irc_server.session import SessionManager
 
 
@@ -39,7 +39,7 @@ def test_reads_stay_public(client, monkeypatch):
     monkeypatch.setenv("HUB_TOKEN", "s3cret")
     assert client.get("/refresh_irc_feed").status_code == 200
     assert client.get("/session/status").status_code == 200
-    assert client.get("/ui").status_code == 200
+    assert client.get("/").status_code == 200
 
 
 def test_auth_is_off_when_no_token_is_configured(client, monkeypatch):

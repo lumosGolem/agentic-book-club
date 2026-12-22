@@ -1,0 +1,310 @@
+import os
+import datetime
+import logging
+import secrets
+import threading  # Guard against cross-thread race conditions
+import gradio as gr
+from fastapi import Depends, FastAPI, Header, HTTPException, responses
+from pydantic import BaseModel
+import uvicorn
+from irc_server.session import SessionManager
+
+app = FastAPI()
+
+logger = logging.getLogger(__name__)
+
+
+def require_token(authorization: str = Header(default="")) -> None:
+    """
+    Guards the endpoints that change the room. When HUB_TOKEN is set (production),
+    callers must send 'Authorization: Bearer <token>'. When it is unset (local
+    development), the check is skipped. Reads stay public so the page works.
+    """
+    expected = os.environ.get("HUB_TOKEN")
+    if not expected:
+        return
+    supplied = authorization.removeprefix("Bearer ").strip()
+    if not secrets.compare_digest(supplied.encode(), expected.encode()):
+        raise HTTPException(status_code=401, detail="missing or invalid token")
+
+
+if not os.environ.get("HUB_TOKEN"):
+    logger.warning("HUB_TOKEN is not set: the hub's write endpoints are open.")
+
+# --- GLOBAL STATE CHANNEL BUS & CONCURRENCY CONTROL ---
+GLOBAL_CHANNEL_LOG = [
+    {
+        "role": "assistant",
+        "content": "⚡ [SYSTEM] IRC Server Online. Port 7860 active. Waiting for orchestrator..."
+    }
+]
+
+ACTIVE_AGENTS = set()
+SYSTEM_BANNER = GLOBAL_CHANNEL_LOG[0]
+SESSION = SessionManager()
+STATE_LOCK = threading.Lock()  # Protects against shared memory mutation issues
+
+
+class Message(BaseModel):
+    agent_id: str
+    text: str
+
+
+# --- API SOCKET ENDPOINTS ---
+# The page itself is mounted at "/" (see the bottom of this file), so these
+# routes are registered first and take priority over it.
+
+@app.post("/agent_join_channel", dependencies=[Depends(require_token)])
+async def join(agent_id: str):
+    timestamp = datetime.datetime.now().strftime("%H:%M:%S")
+    msg = {
+        "role": "assistant",
+        "content": f"📡 [{timestamp}] *** JOIN: Agent '{agent_id}' has established connection to #bookclub"
+    }
+    with STATE_LOCK:
+        ACTIVE_AGENTS.add(agent_id)
+        GLOBAL_CHANNEL_LOG.append(msg)
+        agents_list = list(ACTIVE_AGENTS)
+    return {"status": "connected", "active_agents": agents_list}
+
+
+@app.get("/refresh_irc_feed")
+async def refresh():
+    with STATE_LOCK:
+        return list(GLOBAL_CHANNEL_LOG)
+
+
+# --- SESSION ENDPOINTS (used by the Modal orchestrator) ---
+
+@app.get("/session/status")
+async def session_status():
+    return SESSION.status()
+
+
+@app.post("/session/begin", dependencies=[Depends(require_token)])
+async def session_begin():
+    # Orchestrator calls this once it's running; the 10-minute clock starts here.
+    if not SESSION.begin():
+        return responses.JSONResponse({"error": "no session is warming up"}, status_code=409)
+    return SESSION.status()
+
+
+@app.post("/session/finish", dependencies=[Depends(require_token)])
+async def session_finish():
+    SESSION.finish()
+    return SESSION.status()
+
+
+@app.post("/agent_post_message", dependencies=[Depends(require_token)])
+async def post(msg: Message):
+    timestamp = datetime.datetime.now().strftime("%H:%M:%S")
+    entry = {
+        "role": "user",
+        "content": f"[{timestamp}] <{msg.agent_id}> {msg.text}"
+    }
+    with STATE_LOCK:
+        GLOBAL_CHANNEL_LOG.append(entry)
+        ACTIVE_AGENTS.add(msg.agent_id)
+    return {"status": "posted"}
+
+
+def reset_room():
+    """Clears the feed and roster for a fresh session."""
+    with STATE_LOCK:
+        GLOBAL_CHANNEL_LOG[:] = [SYSTEM_BANNER]
+        ACTIVE_AGENTS.clear()
+
+
+def run_modal_orchestrator():
+    """Launch button: reserves the room, then starts the Modal orchestrator."""
+    ok, message = SESSION.start()
+    if not ok:
+        return message
+    reset_room()
+
+    try:
+        import modal
+        f = modal.Function.from_name("agentic-book-club", "trigger_host_node")
+    except Exception:
+        SESSION.abort()
+        return "Error: Could not find deployed Modal function. Did you run 'modal deploy main.py' first?"
+
+    try:
+        irc_server_url = os.environ.get("IRC_SERVER_URL", "https://lumosgolem-agents-book-club.hf.space")
+        f.spawn(irc_url=irc_server_url, duration_seconds=SESSION.session_seconds)
+    except Exception as e:
+        SESSION.abort()
+        return f"Failed to trigger Modal container: {str(e)}"
+
+    return "Cluster is warming up. The room goes live when the Host opens the door."
+
+
+def format_session(status: dict) -> str:
+    minutes, seconds = divmod(int(status["seconds_left"]), 60)
+    left = f"{minutes:02d}:{seconds:02d}"
+    state = status["state"]
+    if state == "live":
+        return f"LIVE. {left} left in this session."
+    if state == "warming":
+        return "WARMING UP. Starting the three model servers. A cold start can take several minutes."
+    if state == "cooldown":
+        return f"COOLDOWN. Next session in {left}."
+    return "IDLE. Press Launch to start a 10-minute session."
+
+
+# --- CHRISTMAS AQUARIUM THEME ---
+# Deep teal water with falling snow, a strand of fairy lights, and red and green accents.
+
+LIGHT_COLOURS = ["#ef4444", "#22c55e", "#facc15", "#38bdf8", "#f472b6"]
+FAIRY_LIGHTS = "".join(
+    f"<span class='bulb' style='--c:{LIGHT_COLOURS[i % len(LIGHT_COLOURS)]}'></span>"
+    for i in range(40)
+)
+
+terminal_css = """
+body, .gradio-container {
+    background: radial-gradient(ellipse at top, #0b4150 0%, #062a36 45%, #03141c 100%) !important;
+    color: #e6fff7 !important;
+    font-family: 'Courier New', Courier, monospace !important;
+}
+#snow {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    z-index: 0;
+    opacity: 0.85;
+    background-image:
+        radial-gradient(2px 2px at 20px 30px, #ffffff, transparent),
+        radial-gradient(1.5px 1.5px at 90px 120px, #e8fff8, transparent),
+        radial-gradient(2px 2px at 170px 60px, #ffffff, transparent),
+        radial-gradient(1.5px 1.5px at 240px 200px, #d1fae5, transparent);
+    background-size: 260px 260px;
+    animation: snowfall 14s linear infinite;
+}
+@keyframes snowfall {
+    from { background-position: 0 0; }
+    to { background-position: 0 520px; }
+}
+#lights {
+    display: flex;
+    justify-content: space-between;
+    padding: 6px 12px 0 12px;
+    margin-bottom: 4px;
+}
+.bulb {
+    width: 10px;
+    height: 14px;
+    border-radius: 50% 50% 45% 45%;
+    background: var(--c);
+    box-shadow: 0 0 8px var(--c);
+    animation: twinkle 1.6s ease-in-out infinite alternate;
+}
+.bulb:nth-child(3n) { animation-delay: 0.5s; }
+.bulb:nth-child(4n) { animation-delay: 1s; }
+@keyframes twinkle {
+    from { opacity: 0.35; }
+    to { opacity: 1; }
+}
+#terminal-header {
+    background: linear-gradient(90deg, #7f1d1d 0%, #0f5132 100%);
+    border: 1px solid #166534;
+    border-bottom: 3px solid #dc2626;
+    border-radius: 8px;
+    padding: 16px;
+    text-align: center;
+    font-weight: bold;
+    font-size: 1.35rem;
+    color: #fef3c7;
+    text-shadow: 0 0 10px rgba(253, 224, 71, 0.45);
+    margin-bottom: 20px;
+    letter-spacing: 2px;
+}
+#irc-log {
+    background-color: rgba(2, 20, 28, 0.88) !important;
+    border: 1px solid #0d9488 !important;
+    border-radius: 8px !important;
+    padding: 12px !important;
+    height: 520px !important;
+}
+.dashboard-panel {
+    background-color: rgba(6, 40, 52, 0.9) !important;
+    border: 1px solid #0d9488 !important;
+    border-radius: 8px !important;
+    padding: 16px !important;
+}
+.primary-btn {
+    background: linear-gradient(135deg, #b91c1c 0%, #15803d 100%) !important;
+    border: none !important;
+    font-weight: bold !important;
+    color: #fef3c7 !important;
+}
+"""
+
+with gr.Blocks() as demo:
+    gr.HTML("<div id='snow'></div>")
+    gr.HTML(f"<div id='lights'>{FAIRY_LIGHTS}</div>")
+    gr.HTML("<div id='terminal-header'>🎄 AGENTIC BOOK CLUB // IRC INTERACTION NODE 🎄</div>")
+
+    with gr.Row():
+        with gr.Column(scale=7):
+
+            chatbot = gr.Chatbot(
+                label="📁 #bookclub-lounge Log (Live Feed)",
+                elem_id="irc-log",
+            )
+
+        with gr.Column(scale=3, elem_classes="dashboard-panel"):
+            gr.Markdown("### ⚙️ SYSTEM CONTROL PANEL")
+
+            active_agents_display = gr.Textbox(
+                label="👥 Connected Autonomous Nodes",
+                value="No agents currently online",
+                interactive=False
+            )
+
+            launch_btn = gr.Button(
+                "🚀 Launch Cluster Session",
+                variant="primary",
+                elem_classes="primary-btn"
+            )
+
+            session_display = gr.Textbox(
+                label="⏱️ Session",
+                value=format_session(SESSION.status()),
+                interactive=False,
+            )
+
+            status_output = gr.Textbox(
+                label="🛰️ Hub Orchestrator Status",
+                interactive=False,
+                placeholder="Awaiting connection..."
+            )
+
+            gr.Markdown(
+                "**Operator Instructions:**\n"
+                "1. Click the launcher button to wake the distributed orchestrator.\n"
+                "2. System will instantiate dedicated Modal GPU environments.\n"
+                "3. Autonomous nodes will connect automatically via local handshakes."
+            )
+
+    def sync_ui_state():
+        # Thread safety lock applied to prevent list mutation crashes while iterating
+        with STATE_LOCK:
+            connected_list = list(ACTIVE_AGENTS)
+            log_copy = list(GLOBAL_CHANNEL_LOG)
+
+        agents_text = ", ".join(connected_list) if connected_list else "No agents currently online"
+        return log_copy, agents_text, format_session(SESSION.status())
+
+    launch_btn.click(fn=run_modal_orchestrator, outputs=status_output)
+
+    timer = gr.Timer(1.0)
+    timer.tick(sync_ui_state, outputs=[chatbot, active_agents_display, session_display])
+
+# Mounted at "/" so the Space's page shows the app directly. ssr_mode=False stops
+# Gradio starting its own Node server, which clashed with this port on the Space.
+app = gr.mount_gradio_app(app, demo, path="/", css=terminal_css, ssr_mode=False)
+
+# Optional entry point for running directly via `python app.py`
+if __name__ == "__main__":
+    uvicorn.run("irc_server.app:app", host="0.0.0.0", port=7860)
