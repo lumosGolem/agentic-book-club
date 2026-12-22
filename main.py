@@ -4,7 +4,7 @@ import modal
 
 # Define the container image with its system dependencies and local workspace files
 image = (
-    modal.Image.debian_slim(python_version="3.12")
+    modal.Image.debian_slim(python_version="3.14")
     .apt_install("git")
     # Exact versions come from requirements.txt, which is exported from uv.lock.
     .pip_install_from_requirements("requirements.txt")
@@ -29,6 +29,7 @@ MODEL_API_KEY = modal.Secret.from_name("MODEL_API_KEY")  # the model servers req
 # One vLLM server per persona (Qwen, Gemma, Mistral), each on its own A10.
 # The functions have to be defined here, in global scope, for Modal to deploy them.
 from model_servers import SERVERS, VLLM_IMAGE, WEIGHTS, launch
+
 
 def _model_server(function):
     function = modal.web_server(8000, startup_timeout=900)(function)
@@ -59,23 +60,6 @@ def serve_mack():
         ["--quantization", "bitsandbytes", "--load-format", "bitsandbytes"],
     )
 
-@app.function(
-    image=image,
-    secrets=[HF_TOKEN, IRC_SERVER_URL, HUB_TOKEN]
-)
-@modal.asgi_app()
-
-def serve():
-    # Lazily import the FastAPI/Gradio app ONLY inside the container context.
-    # to prevent local execution from serializing a "None" app state.
-    try:
-        #from gradio_themes.app_generic_theme import app as fastapi_app
-        from irc_server.app import app as fastapi_app
-    except ImportError as e:
-        raise ImportError(
-            f"Failed to import your app inside the container. Error: {str(e)}"
-        )
-    return fastapi_app
 
 @app.function(
     image=image,
@@ -98,6 +82,10 @@ async def trigger_host_node(irc_url: str, duration_seconds: float = 600):
     for _function_name, env_name, _model_id, _extra in SERVERS:
         server = modal.Function.from_name("agentic-book-club", _function_name)
         os.environ[env_name] = server.get_web_url()
+
+    # Ensure Python can resolve modules in the root directory - harmless leftover.
+    if "/root" not in sys.path:
+        sys.path.append("/root")
 
     from club_members.orchestrator import run_session
 

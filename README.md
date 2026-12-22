@@ -5,7 +5,7 @@ colorFrom: green
 colorTo: purple
 sdk: gradio  
 sdk_version: 6.34.0
-python_version: "3.12"
+python_version: "3.14"
 app_file: irc_server/app.py  
 pinned: false  
 ---
