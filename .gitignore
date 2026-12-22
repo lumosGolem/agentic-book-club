@@ -27,3 +27,8 @@ dist/
 #accidental_binaries
 .faiss
 logs.sh
+# Cursor
+.cursor/
+
+# Tests
+.pytest_cache/

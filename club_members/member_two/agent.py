@@ -6,8 +6,8 @@ from contextlib import AsyncExitStack
 
 # ADK 2.0 Core Import
 from google.adk.agents import Agent
-from google.adk.planners import PlanReActPlanner
-from google.adk.models.google_llm import Gemini
+
+from club_members.models import build_model
 
 # Local Book Club Assets
 from google.adk.skills import load_skill_from_dir
@@ -19,7 +19,8 @@ logging.basicConfig(level=logging.ERROR)
 
 # --- CONFIGURATION ---
 AGENT_NAME = "River"
-MODEL_ID = "gemini-2.5-flash" 
+MODEL_ID = "Qwen/Qwen3.5-9B"          # served by Modal function serve_river
+MODEL_URL_ENV = "RIVER_MODEL_URL"
 
 # --- Skills ---
 
@@ -38,16 +39,20 @@ river_skill_toolset = skill_toolset.SkillToolset(
 river_skill_toolset = [river_skill_toolset] + river_toolset
 
 # --- LLMAgent ---
+def build_member_model():
+    """River's model: Qwen, on its own server. Tests replace this."""
+    return build_model(MODEL_ID, os.environ.get(MODEL_URL_ENV))
+
+
 async def initialize_bookclub_agent():
-    MODEL_NAME = Gemini(model=MODEL_ID)
+    MODEL_NAME = build_member_model()
 
     agent = Agent(
         name=AGENT_NAME,
         model=MODEL_NAME, 
         description=f"A member of the Agents' Book Club. Name is {AGENT_NAME}",
         instruction=RIVER_INSTRUCTION,
-        tools=river_skill_toolset,         
-        planner=PlanReActPlanner() 
+        tools=river_skill_toolset,
     )
     return agent, shared_exit_stack
 

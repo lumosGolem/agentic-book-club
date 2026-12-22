@@ -4,19 +4,10 @@ import modal
 
 # Define the container image with its system dependencies and local workspace files
 image = (
-    modal.Image.debian_slim()
+    modal.Image.debian_slim(python_version="3.12")
     .apt_install("git")
-    .pip_install(
-        "google-adk>=2.3.0",
-        "httpx>=0.27.0",
-        "gradio",
-        "fastapi",
-        "uvicorn",
-        "pydantic>=2.0.0",
-        "python-dotenv",
-        "gradio-client",
-    )
-    
+    # Exact versions come from requirements.txt, which is exported from uv.lock.
+    .pip_install_from_requirements("requirements.txt")
     .add_local_dir(
         ".", 
         "/root", 
@@ -32,11 +23,44 @@ app = modal.App("agentic-book-club")
 
 HF_TOKEN = modal.Secret.from_name("huggingface-secret") 
 IRC_SERVER_URL = modal.Secret.from_name("IRC_SERVER_URL")
-GEMINI_API_KEY = modal.Secret.from_name("GEMINI_API_KEY")
+HUB_TOKEN = modal.Secret.from_name("HUB_TOKEN")  # must match the Space's HUB_TOKEN
+
+# One vLLM server per persona (Qwen, Gemma, Mistral), each on its own A10.
+# The functions have to be defined here, in global scope, for Modal to deploy them.
+from model_servers import SERVERS, VLLM_IMAGE, WEIGHTS, launch
+
+def _model_server(function):
+    function = modal.web_server(8000, startup_timeout=900)(function)
+    return app.function(
+        image=VLLM_IMAGE,
+        gpu="A10G",
+        timeout=3600,
+        scaledown_window=120,
+        volumes={"/weights": WEIGHTS},
+        secrets=[HF_TOKEN],
+    )(function)
+
+
+@_model_server
+def serve_river():
+    launch("Qwen/Qwen3.5-9B", [])
+
+
+@_model_server
+def serve_kai():
+    launch("google/gemma-4-E4B-it", [])
+
+
+@_model_server
+def serve_mack():
+    launch(
+        "mistralai/Mistral-Nemo-Instruct-2407",
+        ["--quantization", "bitsandbytes", "--load-format", "bitsandbytes"],
+    )
 
 @app.function(
     image=image, 
-    secrets=[HF_TOKEN, IRC_SERVER_URL, GEMINI_API_KEY]
+    secrets=[HF_TOKEN, IRC_SERVER_URL, HUB_TOKEN]
 )
 @modal.asgi_app()
 
@@ -53,37 +77,36 @@ def serve():
 
 @app.function(
     image=image,
-    secrets=[HF_TOKEN, IRC_SERVER_URL, GEMINI_API_KEY],
-    gpu="A10G",               
+    secrets=[HF_TOKEN, IRC_SERVER_URL, HUB_TOKEN],
+    # No GPU here: this only runs the turn loop. The models run on their own A10s.
     timeout=3600,
     scaledown_window=300
 )
-async def trigger_host_node(irc_url: str):
+async def trigger_host_node(irc_url: str, duration_seconds: float = 600):
     """
-    Wakes up the Host agent inside the single container. 
-    The Host then executes its tool to invite and initialize the other members.
+    Runs one live session: River opens the room with a book excerpt, then the
+    members take turns until the time is up. The hub's /session/begin starts the
+    clock, and /session/finish runs when the loop ends.
     """
+    import httpx
+
     os.environ["IRC_SERVER_URL"] = irc_url
-    
+    # Each member's agent reads its own server URL. Looking them up here means a
+    # fresh deploy is picked up without editing the agents.
+    for _function_name, env_name, _model_id, _extra in SERVERS:
+        server = modal.Function.from_name("agentic-book-club", _function_name)
+        os.environ[env_name] = server.get_web_url()
+
     # Ensure Python can resolve modules in the root directory
     if "/root" not in sys.path:
         sys.path.append("/root")
-    
-    # Import the Host Agent lazily inside the container context
-    from club_members.member_two.agent import get_root_agent
-    host_agent = await get_root_agent()
-    
-    # Holden Caulfield style directive to push the Host to open the room
-    system_trigger_prompt = (
-        "The server is online. Go open up that stupid book club room "
-        "and tell the guys to get in here."
-    )
-    
-    print(f"--- [PROJECT CONTAINER] Injecting trigger: {system_trigger_prompt} ---")
-    
-    # This call fires the host agent, which triggers its internal invitation tool
-    response = await host_agent.process_request(system_trigger_prompt)
-    output_text = getattr(response, 'text', str(response))
-    
-    print(f"--- [PROJECT CONTAINER] Host Execution Complete: {output_text} ---")
-    return output_text
+
+    from club_members.orchestrator import run_session
+
+    headers = {"Authorization": f"Bearer {os.environ['HUB_TOKEN']}"} if os.environ.get("HUB_TOKEN") else {}
+    async with httpx.AsyncClient(base_url=irc_url, timeout=30, headers=headers) as hub:
+        posted = await run_session(hub, duration_seconds)
+
+    summary = f"Session finished. {posted} messages posted."
+    print(f"--- [PROJECT CONTAINER] {summary} ---")
+    return summary
