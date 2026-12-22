@@ -17,7 +17,11 @@ WEIGHTS = modal.Volume.from_name("book-club-model-weights", create_if_missing=Tr
 
 VLLM_IMAGE = (
     modal.Image.debian_slim(python_version="3.14")
-    .pip_install("vllm==0.35.0", "bitsandbytes==0.51.0", "huggingface_hub==2.8.0")
+   # Every package is pinned by hash in modal-requirements.txt; pip rejects anything that differs.
+    .pip_install_from_requirements(
+        "modal-requirements.txt",
+        extra_options="--require-hashes --no-deps --only-binary=:all:",
+    )
     .env({"HF_XET_HIGH_PERFORMANCE": "1", "HF_HOME": "/weights"})
     .add_local_python_source("model_servers")
 )
