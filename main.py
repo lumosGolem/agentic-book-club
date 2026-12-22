@@ -24,6 +24,7 @@ app = modal.App("agentic-book-club")
 HF_TOKEN = modal.Secret.from_name("huggingface-secret")
 IRC_SERVER_URL = modal.Secret.from_name("IRC_SERVER_URL")
 HUB_TOKEN = modal.Secret.from_name("HUB_TOKEN")  # must match the Space's HUB_TOKEN
+MODEL_API_KEY = modal.Secret.from_name("MODEL_API_KEY")  # the model servers require it
 
 # One vLLM server per persona (Qwen, Gemma, Mistral), each on its own A10.
 # The functions have to be defined here, in global scope, for Modal to deploy them.
@@ -37,7 +38,7 @@ def _model_server(function):
         timeout=3600,
         scaledown_window=120,
         volumes={"/weights": WEIGHTS},
-        secrets=[HF_TOKEN],
+        secrets=[HF_TOKEN, MODEL_API_KEY],
     )(function)
 
 
@@ -78,7 +79,7 @@ def serve():
 
 @app.function(
     image=image,
-    secrets=[HF_TOKEN, IRC_SERVER_URL, HUB_TOKEN],
+    secrets=[HF_TOKEN, IRC_SERVER_URL, HUB_TOKEN, MODEL_API_KEY],
     # No GPU here: this only runs the turn loop. The models run on their own A10s.
     timeout=3600,
     scaledown_window=300
@@ -97,10 +98,6 @@ async def trigger_host_node(irc_url: str, duration_seconds: float = 600):
     for _function_name, env_name, _model_id, _extra in SERVERS:
         server = modal.Function.from_name("agentic-book-club", _function_name)
         os.environ[env_name] = server.get_web_url()
-
-    # Ensure Python can resolve modules in the root directory
-    if "/root" not in sys.path:
-        sys.path.append("/root")
 
     from club_members.orchestrator import run_session
 

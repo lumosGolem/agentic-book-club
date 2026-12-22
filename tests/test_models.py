@@ -113,3 +113,11 @@ async def test_endpoint_model_posts_and_reads_a_tool_call(monkeypatch):
     assert seen["body"]["model"] == "Qwen/Qwen3.5-9B"
     call = replies[0].content.parts[0].function_call
     assert call.name == "list_books" and call.id == "call_1"
+
+def test_model_auth_headers_follow_the_key(monkeypatch):
+    from club_members.models import model_auth_headers
+
+    monkeypatch.delenv("MODEL_API_KEY", raising=False)
+    assert model_auth_headers() == {}
+    monkeypatch.setenv("MODEL_API_KEY", "secret-key")
+    assert model_auth_headers() == {"Authorization": "Bearer secret-key"}

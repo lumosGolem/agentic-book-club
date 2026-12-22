@@ -8,6 +8,7 @@ weights that server loaded.
 
 import json
 import logging
+import os
 from typing import Any
 
 import httpx
@@ -18,6 +19,10 @@ from google.genai import types
 
 logger = logging.getLogger(__name__)
 
+def model_auth_headers() -> dict[str, str]:
+    """Bearer header for the model servers, from MODEL_API_KEY (unset in local development)."""
+    key = os.environ.get("MODEL_API_KEY")
+    return {"Authorization": f"Bearer {key}"} if key else {}
 
 class EndpointModel(BaseLlm):
     """One open model, reached at ``base_url`` (no trailing path needed)."""
@@ -27,7 +32,8 @@ class EndpointModel(BaseLlm):
 
     async def generate_content_async(self, llm_request: LlmRequest, stream: bool = False):
         payload = to_chat_payload(self.model, llm_request)
-        async with httpx.AsyncClient(timeout=self.timeout_s) as client:
+        #async with httpx.AsyncClient(timeout=self.timeout_s) as client:
+        async with httpx.AsyncClient(timeout=self.timeout_s, headers=model_auth_headers()) as client:
             response = await client.post(
                 self.base_url.rstrip("/") + "/v1/chat/completions", json=payload
             )

@@ -17,8 +17,8 @@ WEIGHTS = modal.Volume.from_name("book-club-model-weights", create_if_missing=Tr
 
 VLLM_IMAGE = (
     modal.Image.debian_slim(python_version="3.12")
-    .pip_install("vllm", "bitsandbytes", "huggingface_hub")
-    .env({"HF_HUB_ENABLE_HF_TRANSFER": "1", "HF_HOME": "/weights"})
+    .pip_install("vllm==0.35.0", "bitsandbytes==0.51.0", "huggingface_hub==2.8.0")
+    .env({"HF_XET_HIGH_PERFORMANCE": "1", "HF_HOME": "/weights"})
     .add_local_python_source("model_servers")
 )
 
@@ -39,12 +39,19 @@ SERVERS = [
 
 def launch(model_id: str, extra: list[str]) -> None:
     """Starts vLLM in the background. Modal keeps the container to serve the port."""
+    import os
     import subprocess
+
+    api_key = os.environ.get("MODEL_API_KEY")
+    if not api_key:
+        # Never start an open server: anyone who found the URL could spend the credit.
+        raise RuntimeError("MODEL_API_KEY is not set; refusing to start an unauthenticated model server.")
 
     subprocess.Popen([
         "vllm", "serve", model_id,
         "--host", "0.0.0.0",
         "--port", "8000",
+        "--api-key", api_key, 
         # The club only ever sends a passage plus a few messages.
         "--max-model-len", "8192",
         "--gpu-memory-utilization", "0.90",

@@ -27,6 +27,7 @@ from google.adk.runners import InMemoryRunner
 from google.genai import types
 
 from book_store import library
+from club_members.models import model_auth_headers
 
 logger = logging.getLogger(__name__)
 
@@ -215,7 +216,8 @@ async def wait_for_models(
     """
     deadline = time.monotonic() + timeout_s
     pending = dict(urls)
-    async with client_factory() as client:
+  #  async with client_factory() as client:
+    async with client_factory(headers=model_auth_headers()) as client:
         while pending and time.monotonic() < deadline:
             for name, url in list(pending.items()):
                 try:
