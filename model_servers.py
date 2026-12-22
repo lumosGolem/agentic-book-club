@@ -19,6 +19,7 @@ VLLM_IMAGE = (
     modal.Image.debian_slim(python_version="3.12")
     .pip_install("vllm", "bitsandbytes", "huggingface_hub")
     .env({"HF_HUB_ENABLE_HF_TRANSFER": "1", "HF_HOME": "/weights"})
+    .add_local_python_source("model_servers")
 )
 
 # (function name, env var the agent reads, model id, extra vLLM arguments)
