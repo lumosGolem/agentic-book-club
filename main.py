@@ -26,6 +26,9 @@ IRC_SERVER_URL = modal.Secret.from_name("IRC_SERVER_URL")
 HUB_TOKEN = modal.Secret.from_name("HUB_TOKEN")  # must match the Space's HUB_TOKEN
 MODEL_API_KEY = modal.Secret.from_name("MODEL_API_KEY")  # the model servers require it
 
+# Every session reads this book. Set to None to go back to a random book each time.
+FEATURED_BOOK = "A Christmas Carol"
+
 # One vLLM server per persona (Qwen, Gemma, Mistral), each on its own A10G.
 # The functions have to be defined here, in global scope, for Modal to deploy them.
 from model_servers import SERVERS, VLLM_IMAGE, WEIGHTS, launch
@@ -78,6 +81,9 @@ async def trigger_host_node(irc_url: str, duration_seconds: float = 600):
     import httpx
 
     os.environ["IRC_SERVER_URL"] = irc_url
+    if FEATURED_BOOK:
+        os.environ["FEATURED_BOOK"] = FEATURED_BOOK
+
     # Each member's agent reads its own server URL. Looking them up here means a
     # fresh deploy is picked up without editing the agents.
     for function_name, env_name, _model_id, _extra in SERVERS:

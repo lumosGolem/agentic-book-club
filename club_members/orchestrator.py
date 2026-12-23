@@ -281,7 +281,7 @@ async def run_session(
         remaining = lambda: deadline - clock()  # noqa: E731
 
         # Book of the day: uniform over titles, then a random passage in it.
-        book = library.pick_book(rng)
+        book = library.pick_book(rng, os.environ.get("FEATURED_BOOK"))
         start = library.pick_passage_start(rng, book)
         passage = library.get_passage(book, start, library.PASSAGE_PARTS)
         logger.info("Book of the day: %s (parts %d+)", library.title_of(book), start + 1)

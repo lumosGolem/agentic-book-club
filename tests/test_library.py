@@ -111,3 +111,7 @@ def test_summary_round_trip(tmp_path):
     assert library.read_summary(tmp_path, "Dracula")
     short = library.read_summary(tmp_path, "Dracula", max_chars=100)
     assert len(short) <= 110 and short.endswith("...")
+
+def test_a_featured_book_is_always_picked():
+    rng = random.Random(0)
+    assert {library.pick_book(rng, "Dracula") for _ in range(50)} == {"BramStoker/Dracula.md"}

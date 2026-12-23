@@ -134,8 +134,13 @@ def get_passage(book: str, part: int = 0, count: int = 1) -> str:
 
 # --- picking what the club reads --------------------------------------------
 
-def pick_book(rng: random.Random) -> str:
-    """Book of the day. Uniform over titles, so every book is equally likely."""
+def pick_book(rng: random.Random, featured: Optional[str] = None) -> str:
+    """
+    Book of the day. Uniform over titles, so every book is equally likely,
+    unless `featured` names a book: then that book is always chosen.
+    """
+    if featured:
+        return resolve_book(featured)
     return rng.choice(list_books())
 
 
