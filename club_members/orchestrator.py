@@ -48,6 +48,7 @@ MODERATE_EVERY = 4       # River steps in every N turns
 MENTION = re.compile(r"@(River|Kai|Mack)\b", re.IGNORECASE)
 
 
+
 @dataclass
 class Seat:
     """One agent at the table. `agent` is a DeferredInitializationAgent."""
@@ -153,6 +154,7 @@ def build_prompt(
         "Do not repeat a question or phrase you have already used in this conversation, "
         "and do not quote another member's words back to them; add something new from "
         "the passage. "
+        "Start straight with your message: no name tags and no hashtags. "
         "Do not post it yourself; the room posts it for you."
     )
 
@@ -173,9 +175,21 @@ async def _post(hub: httpx.AsyncClient, name: str, text: str) -> None:
     )
 
 
+def _clean(text: str, name: str) -> str:
+    """
+    Removes habits a model copies from the transcript: its own name tag at the
+    start (`<Mack>` or `@Mack:`) and a trailing #bookclub. Mentions of other
+    members are kept, because they decide who speaks next.
+    """
+    own = re.escape(name)
+    prefix = re.compile(rf"^(?:\s*(?:<{own}>|@{own}:))+\s*", re.IGNORECASE)
+    text = prefix.sub("", text)
+    return re.sub(r"\s*#bookclub\b", "", text, flags=re.IGNORECASE).strip()
+
 async def _take_turn(seat: Seat, prompt: str, timeout_s: float) -> str:
     try:
-        return await asyncio.wait_for(seat.reply(prompt), timeout=timeout_s)
+        text = await asyncio.wait_for(seat.reply(prompt), timeout=timeout_s)
+        return _clean(text, seat.name)
     except asyncio.TimeoutError:
         logger.warning("%s timed out after %.0fs", seat.name, timeout_s)
     except Exception:

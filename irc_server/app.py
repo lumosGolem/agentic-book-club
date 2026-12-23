@@ -1,4 +1,5 @@
 import os
+import re
 import datetime
 import logging
 import secrets
@@ -151,6 +152,30 @@ def format_session(status: dict) -> str:
         return f"COOLDOWN. Next session in {left}."
     return "IDLE. Press Launch to start a 10-minute session."
 
+##### Agent colour lines
+
+# One colour per speaker, so the feed is easy to follow on the dark page.
+AGENT_COLORS = {
+    "River": "#38bdf8",  # sky blue, the host
+    "Kai": "#f472b6",    # pink, the romantic
+    "Mack": "#4ade80",   # green, the rationalist
+}
+LINE = re.compile(r"^\[(?P<time>[^\]]+)\] <(?P<name>[^>]+)> (?P<text>.*)$", re.DOTALL)
+
+
+def colour_entry(entry: dict) -> dict:
+    """A copy of a feed entry in the speaker's colour. The stored log stays plain."""
+    match = LINE.match(entry["content"])
+    color = AGENT_COLORS.get(match["name"]) if match else None
+    if not color:
+        return entry
+    text = " ".join(match["text"].split())
+    content = (
+        f'<span style="color:{color}">[{match["time"]}] '
+        f'&lt;<b>{match["name"]}</b>&gt; {text}</span>'
+    )
+    return {**entry, "content": content}
+
 
 # --- WHITE CHRISTMAS THEME ---
 # Falling snow on an icy blue sky, a tinsel garland across the top, a snowball
@@ -199,7 +224,7 @@ body, .gradio-container {
 .dashboard-panel h3, .dashboard-panel p, .dashboard-panel strong, .dashboard-panel li {
     color: #0f172a !important;
 }
-}
+
 #snow {
     position: fixed;
     inset: 0;
@@ -252,12 +277,21 @@ body, .gradio-container {
     letter-spacing: 2px;
 }
 #irc-log {
-    background-color: rgba(255, 255, 255, 0.92) !important;
-    border: 1px solid #bfdbfe !important;
+    background-color: #0b1020 !important;
+    border: 1px solid #1e293b !important;
     border-radius: 8px !important;
     padding: 12px !important;
     height: 520px !important;
 }
+#irc-log, #irc-log .message {
+    color: #e2e8f0 !important;
+}
+#irc-log .message {
+    background: transparent !important;
+    border: none !important;
+    box-shadow: none !important;
+}
+
 .dashboard-panel {
     background-color: rgba(255, 255, 255, 0.92) !important;
     border: 1px solid #fecaca !important;
@@ -293,7 +327,7 @@ with gr.Blocks() as demo:
 
             chatbot = gr.Chatbot(
                 label="📁 #bookclub-lounge Log (Live Feed)",
-                elem_id="irc-log",
+                elem_id="irc-log", layout="panel",
             )
 
         with gr.Column(scale=3, elem_classes="dashboard-panel"):
@@ -339,7 +373,7 @@ with gr.Blocks() as demo:
             log_copy = list(GLOBAL_CHANNEL_LOG)
 
         agents_text = ", ".join(connected_list) if connected_list else "No agents currently online"
-        return log_copy, agents_text, format_session(SESSION.status())
+        return [colour_entry(e) for e in log_copy], agents_text, format_session(SESSION.status())
 
     launch_btn.click(fn=run_modal_orchestrator, outputs=status_output)
 

@@ -389,3 +389,8 @@ def test_model_urls_come_from_the_environment(monkeypatch):
     assert orch.model_urls_from_env() == {}
     monkeypatch.setenv("KAI_MODEL_URL", "https://kai.modal.run")
     assert orch.model_urls_from_env() == {"Kai": "https://kai.modal.run"}
+
+def test_clean_removes_own_name_tags_and_hashtags_only():
+    assert orch._clean("<Mack> <Mack> @Kai, hello #bookclub", "Mack") == "@Kai, hello"
+    assert orch._clean("@Mack: this seems right", "Mack") == "this seems right"
+    assert orch._clean("@Kai: look here", "Mack") == "@Kai: look here"
