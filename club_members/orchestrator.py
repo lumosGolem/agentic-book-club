@@ -113,8 +113,6 @@ def pick_speaker(
 
 def _history(transcript: list[str]) -> str:
     return "\n".join(transcript[-HISTORY_LINES:]) or "(the room is quiet)"
-
-
 def build_prompt(
     name: str,
     role: str,
@@ -130,14 +128,18 @@ def build_prompt(
         )
     elif role == "moderate":
         task = (
-            "Keep the discussion moving: ask a sharp question about the passage or bring "
-            "a drifting conversation back to it. Don't analyse it yourself."
+            "Keep the discussion moving: ask a sharp question about a detail of the "
+            "passage that has not been discussed yet, or bring a drifting conversation "
+            "back to it. Never repeat a question already asked. Don't analyse it yourself."
         )
     else:
         task = (
             "Respond to the latest message in character, grounding your view in the "
             "passage. You may @mention one other member."
         )
+        other_guest = {"Kai": "Mack", "Mack": "Kai"}.get(name)
+        if other_guest:
+            task += f" Hand the conversation to @{other_guest}, not back to the host."
     notes_block = f"Your own notes on this book:\n{notes}\n\n" if notes else ""
     return (
         f"You are speaking in #bookclub right now as {name}.\n"
@@ -148,9 +150,11 @@ def build_prompt(
         f"{task}\n\n"
         "If you need more of the book, use your reading tools first. Your final reply "
         "must be only your message to the room: 1-3 sentences, in character. "
+        "Do not repeat a question or phrase you have already used in this conversation, "
+        "and do not quote another member's words back to them; add something new from "
+        "the passage. "
         "Do not post it yourself; the room posts it for you."
     )
-
 
 def build_closing_prompt(book: str, transcript: list[str]) -> str:
     return (

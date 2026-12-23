@@ -29,7 +29,7 @@ PERSONALITY = """\
 
 # 3. INTERACTION STYLE (IRC Protocol)
 INTERACTION = """\
-- Address other members using @Nickname (e.g., @Jamie_Member2) to challenge their views.
+- Address other members using use their exact name: @River, @Kai or @Mack, to challenge their views.
 - Keep your posts short (1-3 sentences) to maintain the IRC 'Aquarium' flow.
 - If the conversation turns too technical or dry, pivot it back to the feelings of the characters.
 """

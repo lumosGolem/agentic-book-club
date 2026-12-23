@@ -129,7 +129,7 @@ def to_chat_payload(model: str, llm_request: LlmRequest) -> dict:
     for content in llm_request.contents:
         messages.extend(_content_to_messages(content))
 
-    payload: dict = {"model": model, "messages": messages, "temperature": 0.7}
+    payload: dict = {"model": model, "messages": messages, "temperature": 0.7, "frequency_penalty": 0.5,}
     tools = _tools(llm_request)
     if tools:
         payload["tools"] = tools
