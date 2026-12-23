@@ -35,7 +35,7 @@ if not os.environ.get("HUB_TOKEN"):
 GLOBAL_CHANNEL_LOG = [
     {
         "role": "assistant",
-        "content": "⚡ [SYSTEM] IRC Server Online. Port 7860 active. Waiting for orchestrator..."
+        "content": "⚡ [SYSTEM] IRC Server Online. Port xxxx active. Waiting for orchestrator..."
     }
 ]
 
@@ -195,6 +195,10 @@ body, .gradio-container {
     background: linear-gradient(180deg, #dbeafe 0%, #f0f9ff 60%, #ffffff 100%) !important;
     color: #0f172a !important;
     font-family: 'Courier New', Courier, monospace !important;
+}
+.dashboard-panel h3, .dashboard-panel p, .dashboard-panel strong, .dashboard-panel li {
+    color: #0f172a !important;
+}
 }
 #snow {
     position: fixed;
