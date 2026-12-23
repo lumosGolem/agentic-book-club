@@ -202,6 +202,15 @@ def model_urls_from_env() -> dict[str, str]:
     return {name: os.environ[var] for name, var in MODEL_ENV.items() if os.environ.get(var)}
 
 
+
+async def _is_ready(client: httpx.AsyncClient, url: str) -> bool:
+    try:
+        r = await client.get(url.rstrip("/") + "/v1/models", timeout=10)
+        return r.status_code == 200
+    except httpx.HTTPError:
+        return False
+
+
 async def wait_for_models(
     urls: dict[str, str],
     timeout_s: float,
@@ -209,30 +218,24 @@ async def wait_for_models(
     client_factory: Callable[..., httpx.AsyncClient] = httpx.AsyncClient,
 ) -> bool:
     """
-    Waits until every model server answers /v1/models. A cold start can take
-    minutes (container boot, then loading weights), so this runs before the
-    live clock starts and the 10 minutes are spent on the conversation.
+    Waits until every model server answers /v1/models in the same round. A cold
+    start can take minutes (container boot, then loading weights), so this runs
+    before the live clock starts and the 10 minutes are spent on the conversation.
+    Every round asks all servers, so a server that is already up is kept warm
+    instead of idling out while the others finish loading.
     Returns False if any server is still down when the timeout passes.
     """
     deadline = time.monotonic() + timeout_s
-    pending = dict(urls)
-  #  async with client_factory() as client:
     async with client_factory(headers=model_auth_headers()) as client:
-        while pending and time.monotonic() < deadline:
-            for name, url in list(pending.items()):
-                try:
-                    r = await client.get(url.rstrip("/") + "/v1/models", timeout=10)
-                    if r.status_code == 200:
-                        logger.info("%s's model server is ready", name)
-                        del pending[name]
-                except httpx.HTTPError:
-                    pass
-            if pending:
-                await asyncio.sleep(poll_s)
-    if pending:
-        logger.error("Model servers not ready in time: %s", ", ".join(pending))
-        return False
-    return True
+        while True:
+            results = await asyncio.gather(*(_is_ready(client, url) for url in urls.values()))
+            pending = [name for name, ok in zip(urls, results) if not ok]
+            if not pending:
+                return True
+            if time.monotonic() >= deadline:
+                logger.error("Model servers not ready in time: %s", ", ".join(pending))
+                return False
+            await asyncio.sleep(poll_s)
 
 
 async def run_session(

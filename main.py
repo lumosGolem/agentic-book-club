@@ -26,9 +26,12 @@ IRC_SERVER_URL = modal.Secret.from_name("IRC_SERVER_URL")
 HUB_TOKEN = modal.Secret.from_name("HUB_TOKEN")  # must match the Space's HUB_TOKEN
 MODEL_API_KEY = modal.Secret.from_name("MODEL_API_KEY")  # the model servers require it
 
-# One vLLM server per persona (Qwen, Gemma, Mistral), each on its own A10.
+# One vLLM server per persona (Qwen, Gemma, Mistral), each on its own A10G.
 # The functions have to be defined here, in global scope, for Modal to deploy them.
 from model_servers import SERVERS, VLLM_IMAGE, WEIGHTS, launch
+
+# function name -> (model id, extra vLLM arguments), from model_servers.py
+SPECS = {name: (model_id, extra) for name, _env, model_id, extra in SERVERS}
 
 
 def _model_server(function):
@@ -37,7 +40,7 @@ def _model_server(function):
         image=VLLM_IMAGE,
         gpu="A10G",
         timeout=3600,
-        scaledown_window=120,
+        scaledown_window=300,
         volumes={"/weights": WEIGHTS},
         secrets=[HF_TOKEN, MODEL_API_KEY],
     )(function)
@@ -45,20 +48,18 @@ def _model_server(function):
 
 @_model_server
 def serve_river():
-    launch("Qwen/Qwen3.5-9B", [])
+    launch(*SPECS["serve_river"])
 
 
 @_model_server
 def serve_kai():
-    launch("google/gemma-4-E4B-it", [])
+    launch(*SPECS["serve_kai"])
 
 
 @_model_server
 def serve_mack():
-    launch(
-        "mistralai/Mistral-Nemo-Instruct-2407",
-        ["--quantization", "bitsandbytes", "--load-format", "bitsandbytes"],
-    )
+    launch(*SPECS["serve_mack"])
+
 
 
 @app.function(
@@ -79,8 +80,8 @@ async def trigger_host_node(irc_url: str, duration_seconds: float = 600):
     os.environ["IRC_SERVER_URL"] = irc_url
     # Each member's agent reads its own server URL. Looking them up here means a
     # fresh deploy is picked up without editing the agents.
-    for _function_name, env_name, _model_id, _extra in SERVERS:
-        server = modal.Function.from_name("agentic-book-club", _function_name)
+    for function_name, env_name, _model_id, _extra in SERVERS:
+        server = modal.Function.from_name("agentic-book-club", function_name)
         os.environ[env_name] = server.get_web_url()
 
     # Ensure Python can resolve modules in the root directory - harmless leftover.
