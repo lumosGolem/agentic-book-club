@@ -365,4 +365,3 @@ websockets==15.0.1
     #   google-genai
 yarl==1.25.1
     # via aiohttp
-html
