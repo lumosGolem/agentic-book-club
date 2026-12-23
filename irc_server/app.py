@@ -1,5 +1,6 @@
 import os
 import re
+import html
 import datetime
 import logging
 import secrets
@@ -169,7 +170,7 @@ def colour_entry(entry: dict) -> dict:
     color = AGENT_COLORS.get(match["name"]) if match else None
     if not color:
         return entry
-    text = " ".join(match["text"].split())
+    text = html.escape(" ".join(match["text"].split()))
     content = (
         f'<span style="color:{color}">[{match["time"]}] '
         f'&lt;<b>{match["name"]}</b>&gt; {text}</span>'
