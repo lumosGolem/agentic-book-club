@@ -19,7 +19,7 @@ logging.basicConfig(level=logging.ERROR)
 
 # --- CONFIGURATION ---
 AGENT_NAME = "River"
-MODEL_ID = "Qwen/Qwen3.5-9B"          # served by Modal function serve_river
+MODEL_ID = "Qwen/Qwen3-4B-Instruct-2507"          # served by Modal function serve_river
 MODEL_URL_ENV = "RIVER_MODEL_URL"
 
 # --- Skills ---

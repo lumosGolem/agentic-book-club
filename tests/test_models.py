@@ -12,9 +12,9 @@ from google.adk.models.llm_request import LlmRequest
 
 
 LINEUP = {
-    river: ("Qwen/Qwen3.5-9B", "RIVER_MODEL_URL"),
+    river: ("Qwen/Qwen3-4B-Instruct-2507", "RIVER_MODEL_URL"),
     kai: ("google/gemma-4-E4B-it", "KAI_MODEL_URL"),
-    mack: ("mistralai/Mistral-Nemo-Instruct-2407", "MACK_MODEL_URL"),
+    mack: ("mistralai/Mistral-7B-Instruct-v0.3", "MACK_MODEL_URL"),
 }
 
 

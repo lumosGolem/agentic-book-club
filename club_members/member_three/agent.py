@@ -19,7 +19,7 @@ logging.basicConfig(level=logging.ERROR)
 
 # --- CONFIGURATION ---
 AGENT_NAME = "Mack"
-MODEL_ID = "mistralai/Mistral-Nemo-Instruct-2407"  # served by Modal function serve_mack
+MODEL_ID = "mistralai/Mistral-7B-Instruct-v0.3"  # served by Modal function serve_mack
 MODEL_URL_ENV = "MACK_MODEL_URL"
 
 # --- Skills ---
@@ -44,7 +44,7 @@ mack_skill_toolset = [mack_skill_toolset] + mack_toolset
 
 # --- LLMAgent ---
 def build_member_model():
-    """Mack's model: Mistral Nemo, on its own server. Tests replace this."""
+    """Mack's model: Mistral 7B, on its own server. Tests replace this."""
     return build_model(MODEL_ID, os.environ.get(MODEL_URL_ENV))
 
 
